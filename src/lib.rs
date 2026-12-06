@@ -1,0 +1,12 @@
+//! Pure-Rust high-precision astronomy engine compatible with Python Skyfield,
+//! parallelized with [`rayon`].
+
+pub mod error;
+pub mod spk;
+pub mod time;
+pub mod frames;
+pub mod astrometry;
+pub mod stars;
+pub mod almanac;
+
+pub use error::{AstroError, Result};

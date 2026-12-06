@@ -1,0 +1,6 @@
+/target
+Cargo.lock
+*.bsp
+finals2000A.all
+.DS_Store
+validation/__pycache__/
