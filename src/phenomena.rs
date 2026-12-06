@@ -55,6 +55,8 @@ pub struct PlanetSummary {
 pub struct DailyPhenomena {
     pub sun_d_arcmin: f64,
     pub moon_age_days: f64,
+    /// Principal lunar phase occurring on this UT1 day: `"NL"`, `"PQ"`, `"PL"`, `"DQ"`, or `""`.
+    pub moon_phase: String,
     pub venus: PlanetSummary,
     pub mars: PlanetSummary,
     pub jupiter: PlanetSummary,
@@ -403,8 +405,35 @@ pub fn compute_daily_phenomena(
     // Sun hourly declination variation d (arcmin)
     let sun_d_arcmin = ((today.rows[24].sun.dec_deg - today.rows[0].sun.dec_deg).abs() * 60.0) / 24.0;
 
-    // Moon age at 00h UT1 (official French Nautical Almanac convention)
+    // Moon age at 00h UT1 + principal phase (NL/PQ/PL/DQ) occurring during [00h..24h] UT1
     let age = moon_age_days(spk, ts, today.jd_ut1_0h)?;
+    let ecl_elong_deg = |row: &crate::almanac::HourlyRow, jd: f64| -> f64 {
+        let t = ts.from_jd_ut1(jd);
+        let eps = crate::frames::mean_obliquity_iau2006(t.t_tt());
+        let to_lon = |ra_d: f64, dec_d: f64| -> f64 {
+            let ra = ra_d * DEG_TO_RAD;
+            let dec = dec_d * DEG_TO_RAD;
+            ((ra.sin() * eps.cos() + dec.tan() * eps.sin()).atan2(ra.cos()) * RAD_TO_DEG)
+                .rem_euclid(360.0)
+        };
+        let ls = to_lon(row.sun.ra_deg, row.sun.dec_deg);
+        let lm = to_lon(row.moon.ra_deg, row.moon.dec_deg);
+        (lm - ls).rem_euclid(360.0)
+    };
+    let e0 = ecl_elong_deg(&today.rows[0], today.jd_ut1_0h);
+    let e24 = ecl_elong_deg(&today.rows[24], today.jd_ut1_0h + 1.0);
+    let moon_phase = if e0 > 340.0 && e24 < 20.0 {
+        "NL"
+    } else if e0 < 90.0 && e24 >= 90.0 {
+        "PQ"
+    } else if e0 < 180.0 && e24 >= 180.0 {
+        "PL"
+    } else if e0 < 270.0 && e24 >= 270.0 {
+        "DQ"
+    } else {
+        ""
+    }
+    .to_string();
 
     // Planet summaries at 00h UT1
     let jd_tdb_0h = ts.from_jd_ut1(today.jd_ut1_0h).jd_tdb;
@@ -434,6 +463,7 @@ pub fn compute_daily_phenomena(
     Ok(DailyPhenomena {
         sun_d_arcmin,
         moon_age_days: age,
+        moon_phase,
         venus: make_planet(naif::VENUS, &today.rows[0].venus, &today.rows[24].venus)?,
         mars: make_planet(naif::MARS_BARYCENTER, &today.rows[0].mars, &today.rows[24].mars)?,
         jupiter: make_planet(naif::JUPITER_BARYCENTER, &today.rows[0].jupiter, &today.rows[24].jupiter)?,
