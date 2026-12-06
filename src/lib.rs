@@ -8,5 +8,6 @@ pub mod frames;
 pub mod astrometry;
 pub mod stars;
 pub mod almanac;
+pub mod phenomena;
 
 pub use error::{AstroError, Result};
