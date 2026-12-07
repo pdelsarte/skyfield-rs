@@ -255,6 +255,64 @@ impl TimeScale {
             delta_t,
         }
     }
+
+    /// Construct a [`Time`] from a Gregorian UTC date/time.
+    pub fn utc(&self, year: i32, month: u32, day: u32, hour: u32, minute: u32, second: f64) -> Time {
+        let jd_utc = gregorian_to_jd(year, month, day, hour, minute, second);
+        self.from_jd_utc(jd_utc)
+    }
+
+    /// Construct a [`Time`] from a Julian Date UTC.
+    pub fn from_jd_utc(&self, jd_utc: f64) -> Time {
+        let mjd = jd_utc - MJD_OFFSET;
+        if let Some(tai_utc) = Self::tai_minus_utc(mjd) {
+            let jd_tt = jd_utc + (TT_MINUS_TAI + tai_utc) / SECONDS_PER_DAY;
+            let (jd_ut1, delta_t) = if let Some(dut1) = self.lookup_dut1(mjd) {
+                (jd_utc + dut1 / SECONDS_PER_DAY, TT_MINUS_TAI + tai_utc - dut1)
+            } else {
+                let dt = self.delta_t(jd_utc);
+                (jd_tt - dt / SECONDS_PER_DAY, dt)
+            };
+            let jd_tdb = jd_tt + tdb_minus_tt_seconds(jd_tt) / SECONDS_PER_DAY;
+            Time {
+                jd_ut1,
+                jd_tt,
+                jd_tdb,
+                delta_t,
+            }
+        } else {
+            // Before 1972 (leap-second era), UTC ≈ UT1
+            self.from_jd_ut1(jd_utc)
+        }
+    }
+
+    /// Construct a [`Time`] from a Julian Date TT.
+    pub fn from_jd_tt(&self, jd_tt: f64) -> Time {
+        // 3 iterations of fixed-point inversion for UT1 = TT - DeltaT(UT1)
+        let mut jd_ut1 = jd_tt - 69.184 / SECONDS_PER_DAY;
+        for _ in 0..3 {
+            let dt = self.delta_t(jd_ut1);
+            jd_ut1 = jd_tt - dt / SECONDS_PER_DAY;
+        }
+        let delta_t = self.delta_t(jd_ut1);
+        let jd_tdb = jd_tt + tdb_minus_tt_seconds(jd_tt) / SECONDS_PER_DAY;
+        Time {
+            jd_ut1,
+            jd_tt,
+            jd_tdb,
+            delta_t,
+        }
+    }
+
+    /// Recover Julian Date UTC corresponding to a [`Time`].
+    pub fn jd_utc(&self, time: Time) -> f64 {
+        let mjd_approx = time.jd_tt - MJD_OFFSET - 69.184 / SECONDS_PER_DAY;
+        if let Some(tai_utc) = Self::tai_minus_utc(mjd_approx) {
+            time.jd_tt - (TT_MINUS_TAI + tai_utc) / SECONDS_PER_DAY
+        } else {
+            time.jd_ut1
+        }
+    }
 }
 
 /// An astronomical instant carrying UT1, TT, TDB and sidereal angle helpers.

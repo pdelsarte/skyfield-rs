@@ -9,5 +9,7 @@ pub mod astrometry;
 pub mod stars;
 pub mod almanac;
 pub mod phenomena;
+pub mod topocentric;
+pub mod events;
 
 pub use error::{AstroError, Result};
